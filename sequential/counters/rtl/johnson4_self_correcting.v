@@ -37,6 +37,36 @@ module johnson4_self_correcting (
 endmodule
 
 /*
+// ============================================================================
+// Module Name: divided_by_6_johnson_self_correcting
+// Description: Lockout-free 3-bit Johnson counter (divide-by-6, 50% duty cycle).
+//              Automatically escapes unused states (3'b010, 3'b101) in 1 cycle.
+// ============================================================================
+
+module divided_by_6_johnson_self_correcting (
+    input  wire clk,
+    input  wire reset,
+    output wire z
+);
+
+    reg [2:0] q;
+
+    always @(posedge clk) begin
+        if (reset) begin
+            q <= 3'b000;
+        end else begin
+            case (q)
+                3'b010,
+                3'b101:  q <= 3'b000;            // Escape illegal lockup states immediately
+                default: q <= {q[1:0], ~q[2]};   // Normal 6-state Johnson shift
+            endcase
+        end
+    end
+
+    assign z = q[2];
+
+endmodule
+
 
 // ============================================================================
 // Module Name: johnson4
