@@ -1,0 +1,92 @@
+/*
+===================================================================================================================
+                         WHY `count` SHOWS `-1` IN THE WAVEFORM (16'hFFFF & RADIX DISPLAY)
+===================================================================================================================
+
+  1. OVERVIEW
+  -----------------------------------------------------------------------------------------------------------------
+     `count` shows `-1` at the start of your waveform because your Verilog code resets `count` to
+     `16'hFFFF`, and ModelSim / QuestaSim displays all-ones (`1111_1111_1111_1111`) as `-1` by default.
+
+     Two things explain why this happens — one is a waveform display setting, and the other is a
+     deliberate hardware safety trick in your RTL.
+
+  2. WHY MODELSIM / QUESTASIM SHOWS `-1` (RADIX DISPLAY)
+  -----------------------------------------------------------------------------------------------------------------
+     In your RTL reset block:
+
+         if (!Preset_n)
+             count <= 16'hffff;   // 16 bits of all 1s: 16'b1111_1111_1111_1111
+
+     The exact same 16 bits (`16'hFFFF`) have two different decimal names depending on how a tool
+     interprets them:
+
+     +--------------------------+------------------------+---------------+------------------------------------------+
+     | Representation           | Binary Bits            | Decimal Value | Who Uses It                              |
+     +--------------------------+------------------------+---------------+------------------------------------------+
+     | Unsigned                 | 1111_1111_1111_1111    |     65535     | Your Verilog RTL (`count <= target - 1`) |
+     | Signed (2's Complement)  | 1111_1111_1111_1111    |      -1       | ModelSim / QuestaSim default Wave Radix  |
+     +--------------------------+------------------------+---------------+------------------------------------------+
+
+  3. HOW TO FIX THE WAVEFORM DISPLAY (NO RTL CHANGE NEEDED)
+  -----------------------------------------------------------------------------------------------------------------
+     - In ModelSim / QuestaSim Wave Window:
+         Right-click `count`  -->  Radix  -->  Unsigned
+
+     - Or via Tcl command in the Transcript window:
+         radix signal sim:/<tb_name>/count unsigned
+
+     - Result: That `-1` immediately displays as `65535` without changing a single line of Verilog code.
+
+===================================================================================================================
+*/
+
+
+/*
+===================================================================================================================
+                     REPRESENTING +65,535 AND -65,535 IN 2'S COMPLEMENT (SIGNED vs. UNSIGNED)
+===================================================================================================================
+
+  1. WHY 16 BITS CANNOT HOLD +65,535 IN 2'S COMPLEMENT
+  -----------------------------------------------------------------------------------------------------------------
+     In an N-bit 2's complement system, the leftmost bit (MSB) is reserved as the sign bit:
+       - MSB = 0  --> Positive number (or zero)
+       - MSB = 1  --> Negative number
+
+     Therefore, the maximum positive number an N-bit signed register can hold is (2^(N-1) - 1):
+
+       - 16-bit Unsigned range               :  0        to  65,535   (2^16 - 1)
+       - 16-bit Signed (2's complement) range: -32,768   to +32,767   (-2^15 to +2^15 - 1)
+
+     Because +65,535 > +32,767, storing `16'b1111_1111_1111_1111` (`16'hFFFF`) in 16-bit 2's complement
+     sets the sign bit (MSB) to `1`, which turns its signed value into `-1`.
+
+  2. HOW TO REPRESENT +65,535 IN 2'S COMPLEMENT (MINIMUM 17 BITS REQUIRED)
+  -----------------------------------------------------------------------------------------------------------------
+     To represent +65,535 as a positive number in 2's complement, you must add at least one extra
+     leading `0` bit so the sign bit remains `0`:
+
+     +----------------------+----------------+------------------------------------------+--------------------------+
+     | Bit Width            | Verilog Literal| Binary Bits (MSB on Left)                | 2's Complement Value     |
+     +----------------------+----------------+------------------------------------------+--------------------------+
+     | 16-bit               | 16'hFFFF       | 1111_1111_1111_1111                      | -1  (MSB=1 -> Negative!) |
+     | 17-bit (Minimum)     | 17'h0FFFF      | 0_1111_1111_1111_1111                    | +65,535 (MSB=0 -> Pos)   |
+     | 32-bit (Standard)    | 32'h0000FFFF   | 0000_0000_0000_0000_1111_1111_1111_1111  | +65,535 (Standard int)   |
+     +----------------------+----------------+------------------------------------------+--------------------------+
+
+  3. HOW TO REPRESENT -65,535 IN 2'S COMPLEMENT (17-BIT EXAMPLE)
+  -----------------------------------------------------------------------------------------------------------------
+     To get negative `-65,535` in 17-bit 2's complement (invert all bits of +65,535 and add 1):
+
+       Step 1 (Start with +65,535 in 17-bit) :  0_1111_1111_1111_1111
+       Step 2 (Invert all bits / 1's comp)  :  1_0000_0000_0000_0000
+       Step 3 (Add 1 / 2's complement)       :  1_0000_0000_0000_0001  -->  17'h10001 = -65,535
+
+  4. PRACTICAL VERILOG RULE FOR COUNTERS
+  -----------------------------------------------------------------------------------------------------------------
+     - If your counter only counts upward from `0` to `65,535`, keep it 16-bit unsigned (`reg [15:0] count;`).
+     - In ModelSim / QuestaSim, right-click `count` in the Wave window -> Radix -> Unsigned so `16'hFFFF`
+       displays cleanly as `65535` instead of `-1`.
+
+===================================================================================================================
+*/
